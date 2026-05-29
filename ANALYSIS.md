@@ -24,6 +24,6 @@ The pipeline utilizes Flink's `WatermarkStrategy.forBoundedOutOfOrderness(Durati
 - When Flink reads these events, it compares their timestamps against the current watermark. 
 - Events that are delayed by 35+ seconds often fall *behind* the current watermark (which trails the maximum seen timestamp by 30 seconds).
 - Because the tumbling and sliding windows use event time, if the watermark passes the end of a window (e.g., the 1-hour mark), Flink evaluates the window and emits the result. Any events arriving after this evaluation belonging to the closed window are discarded.
-- In the dashboard metrics, we would see "Late Events Dropped" increasing as the simulation continues, proving that the watermark strategy successfully bounds state size and ensures timely feature emission, at the cost of sacrificing a small percentage of extremely delayed events.
+- In the dashboard metrics, Flink writes late-event estimates into the `pipeline-metrics` Kafka topic, and the dashboard displays `Late Events Dropped` and `Watermark Lag` in near real time. This provides concrete evidence that out-of-order events are being identified by the event-time pipeline.
 
 If an event was even later (e.g., 5 minutes late), it would be confidently dropped for any window that had already closed.

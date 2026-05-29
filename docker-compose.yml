@@ -30,7 +30,7 @@ services:
       retries: 5
 
   flink-jobmanager:
-    image: flink:1.17.1-scala_2.12
+    build: ./flink_job
     ports:
       - "8081:8081"
     command: jobmanager
@@ -39,35 +39,27 @@ services:
         FLINK_PROPERTIES=
         jobmanager.rpc.address: flink-jobmanager
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8081/"]
-      interval: 30s
+      test: ["CMD", "curl", "-f", "http://localhost:8081/overview"]
+      interval: 10s
       timeout: 5s
       retries: 5
 
   flink-taskmanager:
-    image: flink:1.17.1-scala_2.12
+    build: ./flink_job
     depends_on:
       flink-jobmanager:
         condition: service_healthy
     command: taskmanager
-    scale: 1
     environment:
       - |
         FLINK_PROPERTIES=
         jobmanager.rpc.address: flink-jobmanager
         taskmanager.numberOfTaskSlots: 2
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://flink-jobmanager:8081/"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
 
   flink-job:
     build: ./flink_job
     depends_on:
       flink-jobmanager:
-        condition: service_healthy
-      flink-taskmanager:
         condition: service_healthy
       kafka:
         condition: service_healthy
@@ -79,7 +71,7 @@ services:
       KAFKA_TOPIC_PIPELINE_METRICS: 'pipeline-metrics'
       TEST_USER_ID: 'user_123'
       TEST_CONTENT_ID: 'content_456'
-    command: ["sh", "-c", "flink run -m flink-jobmanager:8081 -py /app/job.py && tail -f /dev/null"]
+    command: ["flink", "run", "-m", "flink-jobmanager:8081", "-py", "/app/job.py"]
     healthcheck:
       test: ["CMD", "curl", "-f", "http://flink-jobmanager:8081/jobs"]
       interval: 30s

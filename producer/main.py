@@ -64,6 +64,10 @@ def populate_metadata(producer, sim_time):
     producer.flush()
     print("Metadata populated")
 
+# Get user and content pools from environment or use defaults
+USER_POOL = os.environ.get('USER_POOL', f"{TEST_USER_ID},user_001,user_002,user_003").split(',')
+CONTENT_POOL = os.environ.get('CONTENT_POOL', f"{TEST_CONTENT_ID},content_1,content_2").split(',')
+
 def generate_event(sim_time):
     # Requirement: 5% of user-events must be between 35 and 90 seconds in the past
     is_late = random.random() < 0.05
@@ -72,8 +76,8 @@ def generate_event(sim_time):
     else:
         event_time = sim_time
         
-    user_id = random.choice([TEST_USER_ID, "user_001", "user_002", "user_003"])
-    content_id = random.choice([TEST_CONTENT_ID, "content_1", "content_2"])
+    user_id = random.choice(USER_POOL)
+    content_id = random.choice(CONTENT_POOL)
     
     # Simple logic to skew event types
     event_type = random.choices(["view", "click", "like", "share"], weights=[60, 25, 10, 5])[0]
@@ -112,25 +116,24 @@ def main():
     loop_count = 0
     try:
         while True:
-            for _ in range(random.randint(2, 8)):
+            for _ in range(random.randint(5, 15)):
                 event, event_time = generate_event(sim_time)
                 producer.send(USER_EVENTS_TOPIC, key=event['user_id'], value=event, timestamp_ms=int(event_time.timestamp() * 1000))
 
-            # Send heartbeat to metadata topic every 5 loops to advance its watermark
-            if loop_count % 5 == 0:
+            # Send heartbeat to metadata topic every 10 loops to advance its watermark
+            if loop_count % 10 == 0:
                 heartbeat = {
                     "content_id": "heartbeat",
                     "category": "internal",
                     "timestamp": sim_time.strftime('%Y-%m-%dT%H:%M:%SZ')
                 }
                 producer.send(CONTENT_METADATA_TOPIC, key=heartbeat['content_id'], value=heartbeat, timestamp_ms=int(sim_time.timestamp() * 1000))
+                producer.flush() # Flush heartbeats to ensure watermark advances
 
-            producer.flush()
-            
-            # Accelerated time: advance simulation time by 5 seconds
-            sim_time += timedelta(seconds=5)
+            # Accelerated time: advance simulation time by 10 seconds per loop
+            sim_time += timedelta(seconds=10)
             loop_count += 1
-            time.sleep(0.1)
+            time.sleep(0.05) # Twice as fast loop
             
     except KeyboardInterrupt:
         print("Producer stopped.")

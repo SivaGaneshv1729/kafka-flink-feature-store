@@ -13,4 +13,4 @@ RUN pip3 install --no-cache-dir -r requirements.txt
 RUN wget -P /opt/flink/lib/ https://repo.maven.apache.org/maven2/org/apache/flink/flink-sql-connector-kafka/1.17.1/flink-sql-connector-kafka-1.17.1.jar
 
 COPY job.py .
-CMD ["flink", "run", "-py", "/app/job.py"]
+# CMD removed to allow flexible use in docker-compose

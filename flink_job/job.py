@@ -1,4 +1,11 @@
+import os
 from pyflink.table import EnvironmentSettings, TableEnvironment
+
+KAFKA_BOOTSTRAP_SERVERS = os.environ.get('KAFKA_BOOTSTRAP_SERVERS', 'kafka:29092')
+USER_EVENTS_TOPIC = os.environ.get('KAFKA_TOPIC_USER_EVENTS', 'user-events')
+CONTENT_METADATA_TOPIC = os.environ.get('KAFKA_TOPIC_CONTENT_METADATA', 'content-metadata')
+FEATURE_STORE_TOPIC = os.environ.get('KAFKA_TOPIC_FEATURE_STORE', 'feature-store')
+PIPELINE_METRICS_TOPIC = os.environ.get('KAFKA_TOPIC_PIPELINE_METRICS', 'pipeline-metrics')
 
 def main():
     env_settings = EnvironmentSettings.in_streaming_mode()
@@ -10,8 +17,12 @@ def main():
     t_env.get_config().get_configuration().set_string(
         "pipeline.name", "RealTime-Feature-Pipeline"
     )
+    # Prevent idle partitions from stalling watermarks
+    t_env.get_config().get_configuration().set_string(
+        "table.exec.source.idle-timeout", "5000 ms"
+    )
 
-    t_env.execute_sql("""
+    t_env.execute_sql(f"""
         CREATE TABLE user_events (
             user_id STRING,
             content_id STRING,
@@ -22,15 +33,15 @@ def main():
             WATERMARK FOR event_time AS event_time - INTERVAL '30' SECONDS
         ) WITH (
             'connector' = 'kafka',
-            'topic' = 'user-events',
-            'properties.bootstrap.servers' = 'kafka:29092',
+            'topic' = '{USER_EVENTS_TOPIC}',
+            'properties.bootstrap.servers' = '{KAFKA_BOOTSTRAP_SERVERS}',
             'properties.group.id' = 'flink-feature-job',
             'scan.startup.mode' = 'earliest-offset',
             'format' = 'json'
         )
     """)
 
-    t_env.execute_sql("""
+    t_env.execute_sql(f"""
         CREATE TABLE content_metadata (
             content_id STRING,
             category STRING,
@@ -42,14 +53,14 @@ def main():
             PRIMARY KEY (content_id) NOT ENFORCED
         ) WITH (
             'connector' = 'upsert-kafka',
-            'topic' = 'content-metadata',
-            'properties.bootstrap.servers' = 'kafka:29092',
+            'topic' = '{CONTENT_METADATA_TOPIC}',
+            'properties.bootstrap.servers' = '{KAFKA_BOOTSTRAP_SERVERS}',
             'key.format' = 'raw',
             'value.format' = 'json'
         )
     """)
 
-    t_env.execute_sql("""
+    t_env.execute_sql(f"""
         CREATE TABLE feature_store (
             entity_id STRING,
             feature_name STRING,
@@ -58,14 +69,14 @@ def main():
             PRIMARY KEY (entity_id, feature_name) NOT ENFORCED
         ) WITH (
             'connector' = 'upsert-kafka',
-            'topic' = 'feature-store',
-            'properties.bootstrap.servers' = 'kafka:29092',
+            'topic' = '{FEATURE_STORE_TOPIC}',
+            'properties.bootstrap.servers' = '{KAFKA_BOOTSTRAP_SERVERS}',
             'key.format' = 'json',
             'value.format' = 'json'
         )
     """)
 
-    t_env.execute_sql("""
+    t_env.execute_sql(f"""
         CREATE TABLE pipeline_metrics (
             metric_name STRING,
             metric_value STRING,
@@ -73,8 +84,8 @@ def main():
             PRIMARY KEY (metric_name) NOT ENFORCED
         ) WITH (
             'connector' = 'upsert-kafka',
-            'topic' = 'pipeline-metrics',
-            'properties.bootstrap.servers' = 'kafka:29092',
+            'topic' = '{PIPELINE_METRICS_TOPIC}',
+            'properties.bootstrap.servers' = '{KAFKA_BOOTSTRAP_SERVERS}',
             'key.format' = 'json',
             'value.format' = 'json'
         )
@@ -88,7 +99,7 @@ def main():
             user_id AS entity_id,
             'click_rate' AS feature_name,
             CAST(
-                CASE WHEN COUNT(*) = 0 THEN 0.0 ELSE SUM(CASE WHEN event_type = 'click' THEN 1 ELSE 0 END) / COUNT(*) END
+                CASE WHEN COUNT(*) = 0 THEN 0.0 ELSE CAST(SUM(CASE WHEN event_type = 'click' THEN 1 ELSE 0 END) AS DOUBLE) / COUNT(*) END
                 AS STRING
             ) AS feature_value,
             DATE_FORMAT(TUMBLE_END(event_time, INTERVAL '1' HOUR), 'yyyy-MM-dd''T''HH:mm:ss''Z''') AS computed_at
@@ -104,7 +115,7 @@ def main():
             user_id AS entity_id,
             'avg_dwell_time' AS feature_name,
             CAST(
-                CASE WHEN COUNT(*) = 0 THEN 0 ELSE AVG(dwell_time_ms) END
+                CASE WHEN COUNT(*) = 0 THEN 0.0 ELSE AVG(CAST(dwell_time_ms AS DOUBLE)) END
                 AS STRING
             ) AS feature_value,
             DATE_FORMAT(TUMBLE_END(event_time, INTERVAL '1' HOUR), 'yyyy-MM-dd''T''HH:mm:ss''Z''') AS computed_at
@@ -121,7 +132,7 @@ def main():
             'engagement_rate' AS feature_name,
             CAST(
                 CASE WHEN SUM(CASE WHEN event_type = 'view' THEN 1 ELSE 0 END) = 0 THEN 0.0
-                     ELSE SUM(CASE WHEN event_type IN ('like', 'share') THEN 1 ELSE 0 END) /
+                     ELSE CAST(SUM(CASE WHEN event_type IN ('like', 'share') THEN 1 ELSE 0 END) AS DOUBLE) /
                           SUM(CASE WHEN event_type = 'view' THEN 1 ELSE 0 END)
                 END
                 AS STRING

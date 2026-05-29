@@ -1,4 +1,3 @@
-version: "3.8"
 services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.4.0
@@ -63,6 +62,30 @@ services:
       timeout: 5s
       retries: 5
 
+  flink-job:
+    build: ./flink_job
+    depends_on:
+      flink-jobmanager:
+        condition: service_healthy
+      flink-taskmanager:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: 'kafka:29092'
+      KAFKA_TOPIC_USER_EVENTS: 'user-events'
+      KAFKA_TOPIC_CONTENT_METADATA: 'content-metadata'
+      KAFKA_TOPIC_FEATURE_STORE: 'feature-store'
+      KAFKA_TOPIC_PIPELINE_METRICS: 'pipeline-metrics'
+      TEST_USER_ID: 'user_123'
+      TEST_CONTENT_ID: 'content_456'
+    command: ["sh", "-c", "flink run -m flink-jobmanager:8081 -py /app/job.py && tail -f /dev/null"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://flink-jobmanager:8081/jobs"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
   producer:
     build: ./producer
     depends_on:
@@ -70,10 +93,16 @@ services:
         condition: service_healthy
     environment:
       KAFKA_BOOTSTRAP_SERVERS: 'kafka:29092'
+      KAFKA_TOPIC_USER_EVENTS: 'user-events'
+      KAFKA_TOPIC_CONTENT_METADATA: 'content-metadata'
+      KAFKA_TOPIC_FEATURE_STORE: 'feature-store'
+      KAFKA_TOPIC_PIPELINE_METRICS: 'pipeline-metrics'
+      TEST_USER_ID: 'user_123'
+      TEST_CONTENT_ID: 'content_456'
     healthcheck:
-      test: ["CMD", "python", "-c", "print('healthy')"]
+      test: ["CMD", "python", "-c", "import os; from kafka import KafkaAdminClient; KafkaAdminClient(bootstrap_servers=os.environ['KAFKA_BOOTSTRAP_SERVERS'])"]
       interval: 30s
-      timeout: 5s
+      timeout: 10s
       retries: 3
 
   dashboard:
@@ -83,10 +112,18 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+      flink-job:
+        condition: service_healthy
     environment:
       KAFKA_BOOTSTRAP_SERVERS: 'kafka:29092'
+      KAFKA_TOPIC_USER_EVENTS: 'user-events'
+      KAFKA_TOPIC_CONTENT_METADATA: 'content-metadata'
+      KAFKA_TOPIC_FEATURE_STORE: 'feature-store'
+      KAFKA_TOPIC_PIPELINE_METRICS: 'pipeline-metrics'
+      TEST_USER_ID: 'user_123'
+      TEST_CONTENT_ID: 'content_456'
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:8501/"]
       interval: 30s
       timeout: 5s
       retries: 5

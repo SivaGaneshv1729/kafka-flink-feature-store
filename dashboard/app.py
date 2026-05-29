@@ -107,8 +107,8 @@ def update_ui():
 
     with metrics_placeholder.container():
         st.write(f"**Total Feature Updates Received:** {global_data['metrics']['messages_received']}")
-        st.write(f"**Late Events Dropped:** {global_data['metrics'].get('late_events_dropped', 'N/A')}")
-        st.write(f"**Watermark Lag (seconds):** {global_data['metrics'].get('watermark_lag_seconds', 'N/A')}")
+        st.write(f"**Events Processed (last min):** {global_data['metrics'].get('events_processed', 'N/A')}")
+        st.write(f"**Last Event Timestamp:** {global_data['metrics'].get('last_event_timestamp', 'N/A')}")
         st.write(f"**Last Metric Update:** {global_data['metrics'].get('last_metric_update', 'N/A')}")
 
         now = datetime.now(timezone.utc)

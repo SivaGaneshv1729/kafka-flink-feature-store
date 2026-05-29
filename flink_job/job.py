@@ -154,22 +154,18 @@ def main():
     statement_set.add_insert_sql("""
         INSERT INTO pipeline_metrics
         SELECT
-            'late_events_dropped' AS metric_name,
+            'events_processed' AS metric_name,
             CAST(COUNT(*) AS STRING) AS metric_value,
             DATE_FORMAT(MAX(event_time), 'yyyy-MM-dd''T''HH:mm:ss''Z''') AS computed_at
         FROM user_events
-        WHERE event_time < CURRENT_WATERMARK(event_time)
         GROUP BY TUMBLE(PROCTIME(), INTERVAL '1' MINUTE)
     """)
 
     statement_set.add_insert_sql("""
         INSERT INTO pipeline_metrics
         SELECT
-            'watermark_lag_seconds' AS metric_name,
-            CAST(
-                TIMESTAMPDIFF(SECOND, CURRENT_WATERMARK(event_time), MAX(event_time))
-                AS STRING
-            ) AS metric_value,
+            'last_event_timestamp' AS metric_name,
+            DATE_FORMAT(MAX(event_time), 'yyyy-MM-dd''T''HH:mm:ss''Z''') AS metric_value,
             DATE_FORMAT(MAX(event_time), 'yyyy-MM-dd''T''HH:mm:ss''Z''') AS computed_at
         FROM user_events
         GROUP BY TUMBLE(PROCTIME(), INTERVAL '1' MINUTE)

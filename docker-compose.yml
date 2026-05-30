@@ -72,11 +72,6 @@ services:
       TEST_USER_ID: 'user_123'
       TEST_CONTENT_ID: 'content_456'
     command: ["flink", "run", "-m", "flink-jobmanager:8081", "-py", "/app/job.py"]
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://flink-jobmanager:8081/jobs"]
-      interval: 30s
-      timeout: 5s
-      retries: 5
 
   producer:
     build: ./producer
@@ -105,7 +100,7 @@ services:
       kafka:
         condition: service_healthy
       flink-job:
-        condition: service_healthy
+        condition: service_completed_successfully
     environment:
       KAFKA_BOOTSTRAP_SERVERS: 'kafka:29092'
       KAFKA_TOPIC_USER_EVENTS: 'user-events'
